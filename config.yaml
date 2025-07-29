@@ -1,6 +1,7 @@
 log_level: debug
 country_calling_code: "+49"
 
+mumble_chat_listener_binary: 'mumble-chat-listener/mumble-chat-listener'
 mumble_client_binary: 'mumble-client/mumble-client'
 baresip_command: 'baresip'
 

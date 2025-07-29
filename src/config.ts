@@ -11,6 +11,7 @@ interface SipServerConfig {
 interface Config {
     country_calling_code: string
     log_level: LogLevel
+    mumble_chat_listener_binary: string
     mumble_client_binary: string
     baresip_command: string
 
