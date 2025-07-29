@@ -1,13 +1,23 @@
 import { EventEmitter } from "node:events"
-import { MumbleIceProxy, MumbleUser, TextMessage } from "./MumbleIceProxy";
-import { MumbleOptions, MumbleProcess } from "./MumbleProcess";
 import { getPipewirePorts } from "../pipewire";
 import { getLogger, Logger } from "../logger";
+import { ChildProcess, spawn } from "node:child_process";
+import config from "../config";
+import readline from 'node:readline'
 
 export declare interface Mumble {
-    on(event: 'chatMessage', listener: (msg: TextMessage) => void): this;
+    on(event: 'chatMessage', listener: (msg: string) => void): this;
     on(event: 'gone', listener: () => void): this;
     on(event: 'connected', listener: () => void): this;
+}
+
+export interface MumbleOptions {
+    host: string
+    port?: number
+    username?: string
+    serverPassword?: string
+    channel?: string
+    insecureSkipVerify?: boolean
 }
 
 /**
@@ -18,68 +28,77 @@ export declare interface Mumble {
  * this class combines the mumble process with missing infomations via our
  * ICE proxy
  */
+let i = 0
 export class Mumble extends EventEmitter {
-    process: MumbleProcess
-    curChannelName: string
-    curChannelId: number|null = null
-    private wasEverConnected = false
-    log: Logger
+    logger: Logger
     isCallActive = true
-    constructor(readonly config: MumbleOptions, readonly iceProxy: MumbleIceProxy) {
+    private process: ChildProcess
+    private applicationName: string
+    constructor(readonly mumbleConfig: MumbleOptions) {
         super()
-        this.log = getLogger("mumble", config.username || "")
-        this.log.info("starting mumble")
-        this.process = new MumbleProcess(config)
-        this.iceProxy.on('userList', this.handleUserList)
-        this.iceProxy.on('message', this.handleChatMessage)
-        this.handleUserList(this.iceProxy.userList)
+        this.logger = getLogger("mumble", mumbleConfig.username || "")
+        this.logger.info("starting mumble")
+        this.applicationName = "mumble"+(i++)
+
+        this.process = spawn(config.mumble_client_binary, [
+                "-server", mumbleConfig.host+":"+(mumbleConfig.port || 64738),
+                "-username", mumbleConfig.username || "",
+                "-password", mumbleConfig.serverPassword || "",
+                "-channel", mumbleConfig.channel || "",
+                "-pipewire-name", this.applicationName,
+                (mumbleConfig.insecureSkipVerify ? "-insecure" : "")
+            ],
+            {
+                env: {
+                    XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR,
+                    PIPEWIRE_AUTOCONNECT: "0",
+                }
+            }
+        )
+        const rl = readline.createInterface({
+            input: this.process.stdout!
+        })
+        rl.on("line", (line) => {
+            try {
+                const l = JSON.parse(line.trim())
+                switch(l.event) {
+                    case "connected":
+                        this.logger.info(`connection to ${this.mumbleConfig.host} established`)
+                        this.emit("connected")
+                        break
+                    case "textMessage":
+                        this.logger.info(`got chatMessage: `+l.message)
+                        this.emit("chatMessage", l.message)
+                        break
+                }
+            } catch(err) {
+                this.logger.debug(`stdout | ${line}`)
+            }
+        })
+
+        this.process.stderr?.on('data', (data) => {
+            const lines = data.toString().trim().split('\n')
+            for(let line of lines) {
+                if(!line) continue
+                this.logger.debug(`stderr | ${line}`)
+            }
+        });
+        this.process.on('close', (code) => {
+            this.logger.info(`mumble process exited with code ${code}`);
+            this.emit("gone")
+        });
     }
     async getPipewirePorts(): Promise<{capture: number[], playback: number[]}> {
-        return getPipewirePorts(this.process.pipewireApplicationName)
+        return getPipewirePorts(this.applicationName)
     }
-
-    private handleUserList = (users: MumbleUser[]) => {
-        const me = users.find(u => u.name === this.config.username)
-        if(!me) {
-            // user seems not to be on the server anymore
-            // possible reasons:
-            // - got kicked
-            // - connection issue
-            if(this.wasEverConnected) {
-                this.log.info("user is not on the server anymore (got kicked?)")
-                this.emit('gone')
-                this.close()
-            }
-        } else {
-            this.curChannelName = me.channel_name
-            this.curChannelId = me.channel_id
-
-            // first time being connected and in the right channel?
-            if(!this.wasEverConnected && me.channel_name == this.config.channel) {
-                this.emit('connected')
-                this.wasEverConnected = true
-            }
-        }
-    }
-    private handleChatMessage = (msg: TextMessage) => {
-        if(msg.channel_id !== this.curChannelId) return
-        this.log.debug("chat message",  msg.message)
-        this.emit('chatMessage', msg)
+    sendMessage(msg: string) {
+        this.logger.info("sending message ", msg)
+        this.process.stdin?.write(JSON.stringify({
+            action: "sendMessage",
+            content: msg
+        })+"\n")
     }
     close() {
-        if(!this.isCallActive) return
-        this.isCallActive = false
-        this.log.info("closing mumble")
-        this.iceProxy.off('userList', this.handleUserList)
-        this.iceProxy.off('message', this.handleChatMessage)
-        this.process.exit()
-    }
-    sendMessage(text: string) {
-        this.log.debug("sending chat message", {text})
-        if(this.curChannelId === null) {
-            this.log.error("can't send message, because channel_id is not known")
-            return
-        }
-        this.iceProxy.sendMessage(this.curChannelId, text)
+        this.process.kill()
     }
 }

@@ -1,8 +1,6 @@
 import { Baresip, SipConfig } from "./baresip/Baresip"
 import { getLogger, Logger } from "./logger"
-import { Mumble } from "./mumble/Mumble"
-import { MumbleIceProxy } from "./mumble/MumbleIceProxy"
-import { MumbleOptions } from "./mumble/MumbleProcess"
+import { Mumble, MumbleOptions } from "./mumble/Mumble"
 import { pipewireBridge } from "./pipewire"
 import { obfuscateAndFormatNumber } from "./utils"
 import * as messages from './messages'
@@ -14,7 +12,6 @@ export class OutgoingCall {
     mumble: Mumble 
     logger: Logger
     constructor(
-        readonly mumbleIceProxy: MumbleIceProxy,
         readonly mumbleConfig: MumbleOptions & { channel: string},
         readonly sipConfig: SipConfig,
         readonly number: string
@@ -29,12 +26,12 @@ export class OutgoingCall {
         this.mumble = new Mumble({
             ...this.mumbleConfig,
             username: obfuscateAndFormatNumber(number)
-        }, this.mumbleIceProxy)
+        })
 
         this.mumble.on("gone", () => {
             this.hangup()
         })
-        this.mumble.on("chatMessage", (msg) => this.onChatMessage(msg.message))
+        this.mumble.on("chatMessage", this.onChatMessage)
         this.mumble.once("connected", () => {
             this.mumble?.sendMessage(messages.callStarted(number))
         })
@@ -64,7 +61,7 @@ export class OutgoingCall {
             const number = text.slice('/hangup '.length).replace(/ /g, '')
             if(number && number !== this.number) return
             this.hangup()
-        } else if (text.match(/^!d [\d\*#]+$/)) {
+        } else if (text.match(/^\/d [\d\*#]+$/)) {
             const digits = text.slice(3)
             this.baresip.dtmf(digits)
         } 

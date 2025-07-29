@@ -1,8 +1,6 @@
 import { Baresip, SipConfig } from "./baresip/Baresip"
 import { getLogger, Logger } from "./logger"
-import { Mumble } from "./mumble/Mumble"
-import { MumbleIceProxy } from "./mumble/MumbleIceProxy"
-import { MumbleOptions } from "./mumble/MumbleProcess"
+import { Mumble, MumbleOptions } from "./mumble/Mumble"
 import { pipewireBridge } from "./pipewire"
 import { obfuscateAndFormatNumber } from "./utils"
 import * as messages from "./messages"
@@ -14,7 +12,6 @@ export class IncomingCallListener {
     curIncomingNumber: string|null = null
     log: Logger
     constructor(
-        readonly mumbleIceProxy: MumbleIceProxy,
         readonly mumbleConfig: MumbleOptions,
         readonly sipConfig: SipConfig
     ) {
@@ -36,12 +33,12 @@ export class IncomingCallListener {
         this.mumble = new Mumble({
             ...this.mumbleConfig,
             username
-        }, this.mumbleIceProxy)
+        })
         this.mumble.on("gone", () => {
             this.log.info("mumble process gone. hanging up SIP call")
             this.hangup()
         })
-        this.mumble.on("chatMessage", (msg) => this.onChatMessage(msg.message))
+        this.mumble.on("chatMessage", this.onChatMessage)
         this.mumble.once("connected", () => {
             this.mumble?.sendMessage(messages.callIncoming(number))
         })
@@ -57,7 +54,7 @@ export class IncomingCallListener {
         this.mumble?.sendMessage("call timeout")
         this.hangup()
     }
-    onChatMessage(text: string) {
+    onChatMessage = (text: string) => {
         if(text == '/a' || text == '/accept') {
             this.log.info("accepting call")
             this.mumble?.sendMessage(messages.callAccepted())

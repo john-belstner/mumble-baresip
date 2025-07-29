@@ -1,7 +1,7 @@
 log_level: debug
 country_calling_code: "+49"
 
-mumble_command: 'mumble'
+mumble_client_binary: 'mumble-client/mumble-client'
 baresip_command: 'baresip'
 
 # URL reaching our ice_proxy python script
@@ -16,8 +16,8 @@ mumble:
     # if set
     # serverPassword: "test"
 
-    # required if server is using a self-signed certificate
-    serverDigest: "56:22:E4:59:7F:DF:93:ED:86:09:5A:7D:E9:09:53:76:5F:2B:4D:7A"
+    # ignore self-signed certificate errors
+    insecureSkipVerify: true
 
 # channel incoming calls are bridged to
 incoming_to_channel: "TestChannel"

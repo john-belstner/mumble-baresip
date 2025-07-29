@@ -119,6 +119,7 @@ export class Baresip extends EventEmitter {
         this.process?.stdin?.write(`/statmode\n`)
     }
     hangup() {
+        if(!this.isCallActive) return
         this.log.info("hangup")
         this.isCallActive = false
         this.process?.stdin?.write(`/hangup\n`)

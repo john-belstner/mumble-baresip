@@ -1,5 +1,4 @@
 import { EventEmitter } from 'node:events';
-import * as websocket from 'websocket'
 import { getLogger, Logger } from '../logger';
 export interface TextMessage {
     user: string,
@@ -7,20 +6,13 @@ export interface TextMessage {
     channel_name: string,
     message: string
 }
-export interface MumbleUser {
-    name: string,
-    channel_id: number,
-    channel_name: string,
-}
 
 export declare interface MumbleIceProxy {
     on(event: 'message', listener: (msg: TextMessage) => void): this;
-    on(event: 'userList', listener: (users: MumbleUser[]) => void): this;
 }
 
 export class MumbleIceProxy extends EventEmitter {
     socket: WebSocket|null = null
-    userList: MumbleUser[] = []
     shouldClose = false
     log: Logger
     constructor(readonly websocketUrl: string, readonly token: string) {
@@ -46,18 +38,9 @@ export class MumbleIceProxy extends EventEmitter {
     }
     onMessage(msg: MessageEvent) {
         const data = JSON.parse(msg.data)
-        if(data.type == 'userList') {
-            this.userList = data.users
-            this.emit('userList', data.users)
-        } else if(data.type == "userTextMessage") {
+        if(data.type == "userTextMessage") {
             this.emit('message', data as TextMessage)
         }
-    }
-    sendMessage(channelId: number, message: string) {
-        this.socket?.send(JSON.stringify({
-            channel_id: channelId,
-            message
-        }))
     }
     close() {
         this.shouldClose = true

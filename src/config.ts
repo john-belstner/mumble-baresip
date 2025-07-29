@@ -11,7 +11,7 @@ interface SipServerConfig {
 interface Config {
     country_calling_code: string
     log_level: LogLevel
-    mumble_command: string
+    mumble_client_binary: string
     baresip_command: string
 
     ice_proxy: {
@@ -23,7 +23,7 @@ interface Config {
         host: string
         port: number
         serverPassword?: string
-        serverDigest?: string
+        insecureSkipVerify?: boolean
     }
 
     incoming_to_channel: string

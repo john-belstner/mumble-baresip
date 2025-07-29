@@ -10,7 +10,6 @@ mumbleIceProxy.connect()
 const incomingListener: IncomingCallListener[] = []
 for(const sipServer of config.incoming_sip_server){
     incomingListener.push(new IncomingCallListener(
-        mumbleIceProxy,
         {
             ...config.mumble,
             channel: config.incoming_to_channel
@@ -30,7 +29,6 @@ mumbleIceProxy.on("message", (msg) => {
 
         // start call
         const call = new OutgoingCall(
-            mumbleIceProxy,
             {
                 ...config.mumble,
                 channel: channelName
