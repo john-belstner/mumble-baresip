@@ -1,0 +1,13 @@
+{
+  "dependencies": {
+    "js-yaml": "^4.1.0",
+    "libphonenumber-js": "^1.12.10",
+    "signale-logger": "^1.5.1",
+    "websocket": "^1.0.35"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.19",
+    "@types/node": "^24.1.0",
+    "@types/websocket": "^1.0.10"
+  }
+}

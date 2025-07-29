@@ -1,0 +1,37 @@
+log_level: debug
+country_calling_code: "+49"
+
+mumble_command: 'mumble'
+baresip_command: 'baresip'
+
+# URL reaching our ice_proxy python script
+ice_proxy:
+  ws_url: ws://127.0.0.1:8765
+  token: CHANGE_ME
+
+mumble:
+    host: "example.com"
+    port: 64738
+
+    # if set
+    # serverPassword: "test"
+
+    # required if server is using a self-signed certificate
+    serverDigest: "56:22:E4:59:7F:DF:93:ED:86:09:5A:7D:E9:09:53:76:5F:2B:4D:7A"
+
+# channel incoming calls are bridged to
+incoming_to_channel: "TestChannel"
+
+# we will listen to all these server for incoming calls
+incoming_sip_server:
+  - hostname: sipgate.de
+    port: 5060
+    username: 1234567
+    password: test
+
+# this server is used for calling numbers
+outgoing_sip_server:
+  hostname: sipgate.de
+  port: 5060
+  username: 1234567
+  password: test

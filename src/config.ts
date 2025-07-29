@@ -1,0 +1,35 @@
+import yaml from "js-yaml"
+import fs from "node:fs"
+import { LogLevel } from "signale-logger"
+
+interface SipServerConfig {
+    hostname: string
+    port: number
+    username: string
+    password: string
+}
+interface Config {
+    country_calling_code: string
+    log_level: LogLevel
+    mumble_command: string
+    baresip_command: string
+
+    ice_proxy: {
+        ws_url: string
+        token: string
+    }
+
+    mumble: {
+        host: string
+        port: number
+        serverPassword?: string
+        serverDigest?: string
+    }
+
+    incoming_to_channel: string
+    incoming_sip_server: SipServerConfig[]
+    outgoing_sip_server: SipServerConfig
+}
+
+const config = yaml.load(fs.readFileSync("config.yaml", "utf-8")) as Config
+export default config

@@ -1,35 +1,28 @@
 # mumble-baresip
-_a proof of concept_
+this project combines the mumble client and baresip for creating an SIP <-> Mumble Bridge.
 
-this project starts and configures automatically with a single CLI command both, mumble and baresip, and connect them via JACK.
+> the old go proof of concept can be found here: [go-poc](https://github.com/alangecker/mumble-baresip/tree/go-poc)
 
-The aim was to be able to interconnect a 'normal' telefon conference with a mumble room.
-
-## Requirements
-- Working go 1.14 environment
-  * `go-jack` is currently broken with go 1.15
-- Running `jackd`
-- `mumble` installed 
-  * compiled with jack support. Note: the one shipped with Debian 10 doesn't! (2020-09-13)
-    -> check `ldd $(which mumble) | grep libjack`
-- `baresip` >=1.0.0 installed (currently you have to build it by yourself)
-
-## Usage
-```bash
-$ git clone https://github.com/alangecker/mumble-baresip.git
-$ go build
-$ ./mumble-baresip \
-  -mumble-host mumble.yourserver.com \
-  -mumble-user sip_test \
-  -mumble-channel "Raum Zitrone" \
-  -sip-host 77.72.174.129 \
-  -sip-username "USERNAME" \
-  -sip-password "PASSWORD" \
-  -call-number "+492114911111" \
-  -dtmf "31606#87121#"
-```
 
 ## Limitations
-- quick and dirty - don't expect stability at all!
-- first time writing _go_ ever.
-- doesn't handle any responses from baresip or mumble (like call failures, disconnects, dialogs in Mumble,...)
+- No parallel incoming calls via the same SIP account currently possible
+- the ZeroC Ice javascript package [doesn't support all required features](https://github.com/zeroc-ice/ice/issues/194) with direct connections to mumble. We need therefore an additional python script running
+- Using the mumble GUI is quite hacky and can break easily with future mumble updates. This should be changed to a stable headless variant like [gumble](https://github.com/Stieneee/gumble)
+
+
+## Requirements
+- Mumble server with ICE enabled
+- ice_proxy python script running along the mumble server
+- pipewire installed & running
+- mumble >= 1.5 installed and accessible via `mumble` command
+- baresip (unknown version requirement) installed and accessible via `baresip` command
+- [Bun](https://bun.sh/) installed
+
+## configuring
+adjust `config.yaml` accordingly
+
+## starting
+```sh
+bun run src/main.ts
+```
+
