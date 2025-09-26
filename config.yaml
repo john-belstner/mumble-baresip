@@ -5,11 +5,6 @@ mumble_chat_listener_binary: 'mumble-chat-listener/mumble-chat-listener'
 mumble_client_binary: 'mumble-client/mumble-client'
 baresip_command: 'baresip'
 
-# URL reaching our ice_proxy python script
-ice_proxy:
-  ws_url: ws://127.0.0.1:8765
-  token: CHANGE_ME
-
 mumble:
     host: "example.com"
     port: 64738

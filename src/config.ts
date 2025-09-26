@@ -15,11 +15,6 @@ interface Config {
     mumble_client_binary: string
     baresip_command: string
 
-    ice_proxy: {
-        ws_url: string
-        token: string
-    }
-
     mumble: {
         host: string
         port: number
