@@ -4,11 +4,13 @@ import { Mumble, MumbleOptions } from "./mumble/Mumble"
 import { pipewireBridge } from "./pipewire"
 import { obfuscateAndFormatNumber } from "./utils"
 import * as messages from './messages'
+import { BaresipCall } from "./baresip/BaresipCall"
 
 
 
 export class OutgoingCall {
     baresip: Baresip
+    baresipCall: BaresipCall|null = null
     mumble: Mumble 
     logger: Logger
     constructor(
@@ -19,8 +21,7 @@ export class OutgoingCall {
         this.logger = getLogger("OutgoingCall", number)
         this.logger.info(`calling ${number} in channel ${mumbleConfig.channel}`)
         this.baresip = new Baresip
-        this.baresip.on("call_ended", this.onCallEnd)
-        this.baresip.on("call_timeout", this.onCallTimeout)
+
         this.baresipConnect()
 
         this.mumble = new Mumble({
@@ -40,20 +41,20 @@ export class OutgoingCall {
         try {
             await this.baresip.startProcess()
             await this.baresip.connectToServer(this.sipConfig, false)
-            this.baresip.call(this.number)
-            pipewireBridge(this.baresip, this.mumble)
+            this.baresipCall = await this.baresip.call(this.number)
+
+            // disable audio stats
+            await this.baresip.ctrlTcp.command("statmode")
+
+            this.baresipCall.on("closed", () => {
+                this.logger.info("call ended")
+                this.hangup()
+            })
+            pipewireBridge(this.baresipCall, this.mumble)
         } catch(err) {
             console.log(err)
+            this.hangup()
         }
-    }
-    private onCallEnd = () => {
-        this.logger.info('call ended')
-        this.hangup()
-    }
-    private onCallTimeout = () => {
-        this.logger.info('call timeout')
-        this.mumble?.sendMessage("call timeout")
-        this.hangup()
     }
     private onChatMessage = (text: string) => {
         if(text == '/hangup' || text.startsWith('/hangup ')) {
@@ -67,7 +68,7 @@ export class OutgoingCall {
         } 
     }
     hangup() {
-        this.baresip.hangup()
+        this.baresipCall?.hangup()
         setTimeout(() => {
             // exit mumble with a small delay to avoid 
             // the audio stream being cut off

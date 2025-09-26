@@ -1,10 +1,11 @@
 import EventEmitter from "node:events"
 import { ChildProcess, spawn } from 'node:child_process'
 import { writeBaresipConfig } from "./config"
-import { getPipewirePorts } from "../pipewire"
+import { watchForNewPipewireNodes } from "../pipewire"
 import { getLogger, Logger } from "../logger"
 import config from "../config"
 import { TcpNetstring } from "./TcpNetstring"
+import { BaresipCall } from "./BaresipCall"
 let i = 0
 
 
@@ -18,10 +19,13 @@ export interface SipConfig {
 export class Baresip extends EventEmitter {
     process: ChildProcess|null = null
     pipewireName: string
-    isCallActive = false
     log: Logger
     ctrlTcp: TcpNetstring
     configDirectory: string
+    activeCalls = new Map<string, BaresipCall>()
+
+    lastCreatedCaptureNodeId: number|null = null
+    lastCreatedPlaybackNodeId: number|null = null
     constructor() {
         super()
         const tcpPort = 14000+i
@@ -29,23 +33,49 @@ export class Baresip extends EventEmitter {
             ctrl_tcp_listen: '127.0.0.1:'+tcpPort
         })
         this.pipewireName = 'baresip'+i
-        this.log = getLogger("baresip")
         i++
-        this.on("call_ended", () => this.isCallActive = false)
-        this.on("call_rejected", () => this.isCallActive = false)
-        this.on("call_timeout", () => this.isCallActive = false)
-        this.on("incoming_call", () => this.isCallActive = true)
 
-        this.ctrlTcp = new TcpNetstring(tcpPort)
+        this.log = getLogger("baresip")
+
+        this.ctrlTcp = new TcpNetstring(tcpPort, this.log)
         this.ctrlTcp.on("CALL_INCOMING", (event) => {
-            this.emit('incoming_call', event.peerdisplayname)
+            const call = new BaresipCall(this, event.id, event.peerdisplayname)
+            this.activeCalls.set(event.id, call)
+            this.emit('incoming_call', call)
         })
-        this.ctrlTcp.on("CALL_CLOSED", () => {
-            this.emit('call_ended')
+        this.ctrlTcp.on("CALL_CLOSED", (event) => {
+            this.activeCalls.get(event.id)?.emit("closed")
+            this.activeCalls.delete(event.id)
         })
-    }
-    async getPipewirePorts(): Promise<{capture: number[], playback: number[]}> {
-        return getPipewirePorts(this.pipewireName)
+        this.ctrlTcp.on("CALL_ESTABLISHED", async (event) => {
+            const call = this.activeCalls.get(event.id)
+            if(!call) return
+            if(!this.lastCreatedCaptureNodeId || !this.lastCreatedPlaybackNodeId) {
+                // allow a short delay
+                await new Promise(resolve => setTimeout(resolve, 500))
+            }
+            if(!this.lastCreatedCaptureNodeId || !this.lastCreatedPlaybackNodeId) {
+                this.log.error("call established. but either capture or playback pipewire node is missing")
+                call.hangup()
+            } else {
+                call.captureNodeId  = this.lastCreatedCaptureNodeId
+                call.playbackNodeId = this.lastCreatedPlaybackNodeId
+                
+                this.lastCreatedCaptureNodeId = null
+                this.lastCreatedPlaybackNodeId = null
+
+                call.emit("established")
+            }
+        })
+
+        watchForNewPipewireNodes(this.pipewireName, (node) => {
+            this.log.debug('new pipewire node', node)
+            if(node.mediaName == 'baresip-capture') {
+                this.lastCreatedCaptureNodeId = node.id
+            } else {
+                this.lastCreatedPlaybackNodeId = node.id
+            }
+        })
     }
 
     async startProcess() {
@@ -70,8 +100,6 @@ export class Baresip extends EventEmitter {
                 for(const line of lines) {
                     if(!line) continue
                     this.log.debug(`stdout | ${line}`)
-                    if(line.match(/rejecting incoming call/)) this.emit('call_rejected')
-                    if(line.match(/Connection reset by peer|Local timeout/)) this.emit('call_timeout')
                 }
             });
     
@@ -103,38 +131,39 @@ export class Baresip extends EventEmitter {
     }
     connectToServer(config: SipConfig, register = true) {
         this.log = getLogger("baresip", config.username+"@"+config.hostname)
+        this.ctrlTcp.log = this.log
         return new Promise<void>((resolve, reject) => {
             if(register) {
                 this.log.info("registering at "+config.hostname)
                 this.ctrlTcp.on("REGISTER_OK", resolve)
                 this.ctrlTcp.on("REGISTER_FAIL", (event) => reject(new Error(`Error registering user agent (${event.params})`)))
             }
-            // this.process?.stdin?.write(`/uanew \n`)
             this.ctrlTcp.command('uanew', `<sip:${config.username}@${config.hostname}:${config.port || 5060}>;auth_pass=${config.password};regint=${register ? 1 : 0}`)
             if(!register) resolve()
         })
     }
     async call(number: string) {
         this.log.info("calling "+number)
-        this.isCallActive = true
-        await this.ctrlTcp.command('dial', number)
+        const callIdProm = new Promise((resolve) => {
+            this.ctrlTcp.once("CALL_OUTGOING", (event) => resolve(event.id))
+        })
 
+        await this.ctrlTcp.command('dial', number)
+        const callId = await callIdProm as string
+
+        const call = new BaresipCall(this, callId, number)
+        this.activeCalls.set(callId, call)
+        
+        return call
     }
-    async accept() {
-        this.log.info("accepting")
-        await this.ctrlTcp.command('accept')
-    }
-    async hangup() {
-        if(!this.isCallActive) return
-        this.log.info("hangup")
-        this.isCallActive = false
-        await this.ctrlTcp.command('hangup')
-    }
+    /**
+     * @todo this should target a specific call
+     */
     async dtmf(code: string) {
         if(!this.process?.stdin) return
         this.log.info("sending DTMF codes: "+code)
         for(let i=0;i<code.length;i++) {
-            this.process.stdin.write(code[i])
+            await this.ctrlTcp.command("sndcode", code[i])
             await new Promise((resolve) => setTimeout(resolve, 200))
         }
     }

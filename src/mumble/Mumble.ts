@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events"
-import { getPipewirePorts } from "../pipewire";
+import { getPipewirePortsByName } from "../pipewire";
 import { getLogger, Logger } from "../logger";
 import { ChildProcess, spawn } from "node:child_process";
 import config from "../config";
@@ -89,7 +89,7 @@ export class Mumble extends EventEmitter {
         });
     }
     async getPipewirePorts(): Promise<{capture: number[], playback: number[]}> {
-        return getPipewirePorts(this.applicationName)
+        return getPipewirePortsByName(this.applicationName)
     }
     sendMessage(msg: string) {
         this.logger.info("sending message ", msg)

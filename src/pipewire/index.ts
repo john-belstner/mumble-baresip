@@ -1,7 +1,7 @@
-import { exec } from "child_process";
+import { exec, spawn } from "child_process";
 import util from 'node:util'
 import { Convert, MediaCategory, PipewireItemType } from "./types";
-import type { Baresip } from "../baresip/Baresip";
+import { BaresipCall } from "../baresip/BaresipCall";
 import type { Mumble } from "../mumble/Mumble";
 import { getLogger } from "../logger";
 
@@ -14,7 +14,97 @@ export async function getPipewireDump() {
     return Convert.toPipewireItems(stdout.trim())
 }
 
-export async function getPipewirePorts(applicationName: string): Promise<{capture: number[], playback: number[]}> {
+interface callbackData {
+    id: number
+    mediaName: 'baresip-capture'|'baresip-playback'
+} 
+
+export async function watchForNewPipewireNodes(applicationName: string, callback: (body: callbackData) => void) {
+    const knownNodeIds = new Set<number>
+    const ps = spawn("pw-dump", ["-m", "--color=never"])
+
+    let stdoutBuf = "";
+    ps.stdout.on("data", (data) => {
+      const dataStr: string = "\n" + data.toString()
+
+      stdoutBuf += dataStr
+
+      let openBracketIndex = stdoutBuf.indexOf("\n[")
+      let closingBracketIndex = stdoutBuf.indexOf("\n]")
+
+      // the node process will buffer the output data and give it to us in chunks.
+      // we need to figure out when we have a full chunk of JSON that we are able
+      // to parse and emit to the output stream. I think there's a way of disabling
+      // the buffering but this solution seems to work fine
+      while (openBracketIndex !== -1 && closingBracketIndex !== -1) {
+        const data = stdoutBuf
+          .slice(openBracketIndex, closingBracketIndex + 2)
+          .replace(/\r?\n/g, "")
+
+        try {
+          for(const el of JSON.parse(data)) {
+            if(el.type !== PipewireItemType.PipeWireInterfaceNode) continue
+            if(el.info?.props["application.name"] !== applicationName) continue
+            if(knownNodeIds.has(el.id)) continue
+            callback({
+                id: el.id,
+                mediaName: el.info.props["media.name"]
+            })
+            knownNodeIds.add(el.id)
+          }
+        } catch (e) {
+          console.error(e)
+
+          if (e instanceof Error) {
+            const [match, position] =
+              e.message.match(/at position (\d+)/) ?? []
+            if (match !== undefined) {
+              const pos = Number(position)
+              const dataSlice = data
+                .slice(pos - 100, pos + 100)
+                .replace(/\r?\n/g, "<CR>")
+              console.error(`[[[${dataSlice}]]]`)
+            }
+          }
+
+          break;
+        }
+
+        stdoutBuf =
+          stdoutBuf.slice(0, openBracketIndex) +
+          stdoutBuf.slice(closingBracketIndex + 2)
+
+        // try not to let newlines accumulate
+        if (stdoutBuf.trim().length === 0) {
+          stdoutBuf = ""
+          break
+        }
+
+        openBracketIndex = stdoutBuf.indexOf("\n[")
+        closingBracketIndex = stdoutBuf.indexOf("\n]")
+      }
+    })
+}
+
+export async function getPipewirePortsByNodeId(captureId: number, playbackId: number): Promise<{capture: number[], playback: number[]}> {
+    const dump = await getPipewireDump()
+    const capturePorts = dump.filter(i => 
+        i.type == PipewireItemType.PipeWireInterfacePort &&
+        i.info?.props["node.id"] === captureId &&
+        !i.info?.props["port.monitor"]
+    )
+    const playbackPorts = dump.filter(i => 
+        i.type == PipewireItemType.PipeWireInterfacePort &&
+        i.info?.props["node.id"] == playbackId
+    )
+
+    return {
+        capture: capturePorts.map(i => i.id),
+        playback: playbackPorts.map(i => i.id)
+    }
+}
+
+export async function getPipewirePortsByName(applicationName: string): Promise<{capture: number[], playback: number[]}> {
     const dump = await getPipewireDump()
 
     const nodeCapture = dump.find(i => 
@@ -44,7 +134,7 @@ export async function getPipewirePorts(applicationName: string): Promise<{captur
 }
 
 const LINK_TIMEOUT = 30*1000
-export async function pipewireBridge(baresip: Baresip, mumble: Mumble) {
+export async function pipewireBridge(baresip: BaresipCall, mumble: Mumble) {
     const start = Date.now()
     let baresipMumbleConnected = false
     let mumbleBaresipConnected = false

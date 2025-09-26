@@ -8,9 +8,9 @@ const baseOptions: BaresipOptions = {
     sip_cafile:		"/etc/ssl/certs/ca-certificates.crt",
     sip_capath:		"/etc/ssl/certs",
     sip_tos:			160,
-    call_local_timeout:	120,
-    call_max_calls:		1,
-    call_hold_other_calls:	true,
+    call_local_timeout:	30,
+    call_max_calls:		20,
+    call_hold_other_calls:	false,
     call_accept:		false,
     audio_player:		"pipewire",
     audio_source:		"pipewire",
@@ -32,7 +32,8 @@ const baseOptions: BaresipOptions = {
     vumeter_stderr:		false,
     gtk_use_window:	false,
     module_path:		"/usr/lib/baresip/modules",
-    statmode_default: false
+    statmode_default: false,
+    ring_aufile: 'none',
 }
 const modules = [
     'stdio.so',

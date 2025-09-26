@@ -22,14 +22,17 @@ export class MumbleChatListener extends EventEmitter {
         super()
         this.logger = getLogger("mumbleChat")
         this.logger.info("starting chat listener")
-
-        this.process = spawn(config.mumble_chat_listener_binary, [
+        const args = [
                 "-server", mumbleConfig.host+":"+(mumbleConfig.port || 64738),
                 "-username", "TelefonBot",
-                "-password", mumbleConfig.serverPassword || "",
-                (mumbleConfig.insecureSkipVerify ? "-insecure" : "")
-            ]
-        )
+        ]
+        if(mumbleConfig.serverPassword) {
+            args.push("-password", mumbleConfig.serverPassword)
+        }
+        if(mumbleConfig.insecureSkipVerify) {
+            args.push("-insecure")
+        }
+        this.process = spawn(config.mumble_chat_listener_binary, args)
         const rl = readline.createInterface({
             input: this.process.stdout!
         })

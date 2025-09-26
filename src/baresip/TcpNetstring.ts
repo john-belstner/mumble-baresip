@@ -7,9 +7,9 @@ export class TcpNetstring extends EventEmitter {
     client: net.Socket
     log: Logger
     shouldClose = false
-    constructor(readonly port: number) {
+    constructor(readonly port: number, log: Logger) {
         super()
-        this.log = getLogger("baresip/tcp")
+        this.log = log
     }
     connect(){
         let buffer = ""
@@ -32,6 +32,7 @@ export class TcpNetstring extends EventEmitter {
                             this.log.debug("got response: "+res)
                             this.emit("response", parsed)
                         } else if(parsed.event) {
+                            if(parsed.type === 'CALL_RTCP') continue
                             this.log.debug("got event: "+res)
                             this.emit(parsed.type, parsed)
                         }
