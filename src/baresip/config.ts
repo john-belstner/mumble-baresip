@@ -46,6 +46,7 @@ const modules = [
     'stun.so',
     'turn.so',
     'ice.so',
+    'ctrl_tcp.so'
 ]
 const module_app = [
     'account.so',

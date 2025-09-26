@@ -4,9 +4,9 @@ import { writeBaresipConfig } from "./config"
 import { getPipewirePorts } from "../pipewire"
 import { getLogger, Logger } from "../logger"
 import config from "../config"
+import { TcpNetstring } from "./TcpNetstring"
 let i = 0
 
-const configDirectory = writeBaresipConfig({})
 
 export interface SipConfig {
     hostname: string
@@ -20,8 +20,14 @@ export class Baresip extends EventEmitter {
     pipewireName: string
     isCallActive = false
     log: Logger
+    ctrlTcp: TcpNetstring
+    configDirectory: string
     constructor() {
         super()
+        const tcpPort = 14000+i
+        this.configDirectory = writeBaresipConfig({
+            ctrl_tcp_listen: '127.0.0.1:'+tcpPort
+        })
         this.pipewireName = 'baresip'+i
         this.log = getLogger("baresip")
         i++
@@ -29,18 +35,25 @@ export class Baresip extends EventEmitter {
         this.on("call_rejected", () => this.isCallActive = false)
         this.on("call_timeout", () => this.isCallActive = false)
         this.on("incoming_call", () => this.isCallActive = true)
+
+        this.ctrlTcp = new TcpNetstring(tcpPort)
+        this.ctrlTcp.on("CALL_INCOMING", (event) => {
+            this.emit('incoming_call', event.peerdisplayname)
+        })
+        this.ctrlTcp.on("CALL_CLOSED", () => {
+            this.emit('call_ended')
+        })
     }
     async getPipewirePorts(): Promise<{capture: number[], playback: number[]}> {
         return getPipewirePorts(this.pipewireName)
     }
 
-
-    startProcess() {
-        return new Promise<void>((resolve, reject) => {
+    async startProcess() {
+        await new Promise<void>((resolve, reject) => {
             this.log.info("starting baresip process")
             this.process = spawn(config.baresip_command, [
                     '-c',
-                    '-f', configDirectory,
+                    '-f', this.configDirectory,
                 ], {
                     env: {
                         PIPEWIRE_PROPS: JSON.stringify({"application.name": this.pipewireName}),
@@ -57,14 +70,8 @@ export class Baresip extends EventEmitter {
                 for(const line of lines) {
                     if(!line) continue
                     this.log.debug(`stdout | ${line}`)
-                    if(line.match(/^reg/)) this.emit('ua_register_error')
-                    if(line.match(/Call with .* terminated/)) this.emit('call_ended')
                     if(line.match(/rejecting incoming call/)) this.emit('call_rejected')
                     if(line.match(/Connection reset by peer|Local timeout/)) this.emit('call_timeout')
-                    const incomingCall = line.match(/Incoming call from: ([\+0-9]+)/)
-                    if(incomingCall) {
-                        this.emit('incoming_call', incomingCall[1])
-                    }
                 }
             });
     
@@ -83,7 +90,6 @@ export class Baresip extends EventEmitter {
                         continue
                     }
                     this.log.debug(`stderr | ${line}`)
-                    if(line.includes("useragent registered successfully!")) this.emit('ua_register_success')
         
                 }
             });
@@ -92,37 +98,37 @@ export class Baresip extends EventEmitter {
                 this.log.warn(`baresip process exited with code ${code}`);
             });
         })
+
+        await this.ctrlTcp.connect()
     }
     connectToServer(config: SipConfig, register = true) {
         this.log = getLogger("baresip", config.username+"@"+config.hostname)
         return new Promise<void>((resolve, reject) => {
             if(register) {
                 this.log.info("registering at "+config.hostname)
-                this.once('ua_register_success', resolve)
-                this.once('ua_register_error', () => reject(new Error('Error registering user agent')))
+                this.ctrlTcp.on("REGISTER_OK", resolve)
+                this.ctrlTcp.on("REGISTER_FAIL", (event) => reject(new Error(`Error registering user agent (${event.params})`)))
             }
-            this.process?.stdin?.write(`/uanew <sip:${config.username}@${config.hostname}:${config.port || 5060}>;auth_pass=${config.password};regint=${register ? 1 : 0}\n`)
+            // this.process?.stdin?.write(`/uanew \n`)
+            this.ctrlTcp.command('uanew', `<sip:${config.username}@${config.hostname}:${config.port || 5060}>;auth_pass=${config.password};regint=${register ? 1 : 0}`)
             if(!register) resolve()
         })
     }
-    call(number: string) {
+    async call(number: string) {
         this.log.info("calling "+number)
         this.isCallActive = true
-        this.process?.stdin?.write(`/dial ${number}\n`)
-        // disable stats
-        this.process?.stdin?.write(`/statmode\n`)
+        await this.ctrlTcp.command('dial', number)
+
     }
-    accept() {
+    async accept() {
         this.log.info("accepting")
-        this.process?.stdin?.write(`/accept\n`)   
-        // disable stats
-        this.process?.stdin?.write(`/statmode\n`)
+        await this.ctrlTcp.command('accept')
     }
-    hangup() {
+    async hangup() {
         if(!this.isCallActive) return
         this.log.info("hangup")
         this.isCallActive = false
-        this.process?.stdin?.write(`/hangup\n`)
+        await this.ctrlTcp.command('hangup')
     }
     async dtmf(code: string) {
         if(!this.process?.stdin) return
