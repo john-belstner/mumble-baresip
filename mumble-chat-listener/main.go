@@ -10,6 +10,10 @@ import (
 	"github.com/stieneee/gumble/gumble"
 	"github.com/stieneee/gumble/gumble/proto/MumbleProto"
 	"github.com/stieneee/gumble/gumbleutil"
+
+	// register opus, so that the mumble server doesn't
+	// fall back to CELT on client connect
+	_ "github.com/stieneee/gumble/opus"
 )
 
 func main() {
