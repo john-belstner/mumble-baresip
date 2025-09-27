@@ -15,6 +15,8 @@ interface Config {
     mumble_client_binary: string
     baresip_command: string
 
+    ringtone: string
+
     mumble: {
         host: string
         port: number
