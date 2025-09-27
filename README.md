@@ -10,6 +10,7 @@ finally A SIP <-> Mumble Bridge!
 - baresip (unknown version requirement) installed and accessible via `baresip` command
 - go >= 1.24.4
 - [Bun](https://bun.sh/) installed
+- ffmpeg installed (we use the `ffplay` command)
 
 ## Setup
 ```sh
