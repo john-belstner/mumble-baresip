@@ -35,5 +35,10 @@ interface Config {
     }
 }
 
-const config = yaml.load(fs.readFileSync("config.yaml", "utf-8")) as Config
+// populate default values
+if(!config.mumble_client_binary) config.mumble_client_binary = "mumble-client/mumble-client"
+if(!config.mumble_chat_listener_binary) config.mumble_chat_listener_binary = "mumble-chat-listener/mumble-chat-listener"
+if(!config.baresip_command) config.baresip_command = "baresip"
+if(!config.metrics?.enabled) config.metrics = { enabled: false, port: 0, host: '' }
+
 export default config
