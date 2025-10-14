@@ -1,3 +1,4 @@
+import EventEmitter from "node:events"
 import { Baresip, SipConfig } from "./baresip/Baresip"
 import { BaresipCall } from "./baresip/BaresipCall"
 import { IncomingCall } from "./IncomingCall"
@@ -5,7 +6,7 @@ import { getLogger, Logger } from "./logger"
 import { MumbleOptions } from "./mumble/Mumble"
 
 
-export class IncomingCallListener {
+export class IncomingCallListener extends EventEmitter {
     baresip: Baresip
     log: Logger
     curCalls = new Set<IncomingCall>
@@ -13,6 +14,7 @@ export class IncomingCallListener {
         readonly mumbleConfig: MumbleOptions,
         readonly sipConfig: SipConfig
     ) {
+        super()
         this.log = getLogger("IncomingCallListener")
         this.log.info(`starting listener ${sipConfig.username}@${sipConfig.hostname} for channel ${mumbleConfig.channel}`)
         this.baresip = new Baresip
@@ -29,6 +31,7 @@ export class IncomingCallListener {
         call.baresipCall.on("closed", () => {
             this.curCalls.delete(call)
         })
+        this.emit('call', call)
     }
 }
 

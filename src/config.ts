@@ -27,6 +27,12 @@ interface Config {
     incoming_to_channel: string
     incoming_sip_server: SipServerConfig[]
     outgoing_sip_server: SipServerConfig
+
+    metrics: {
+        enabled: boolean
+        port: number
+        host: string
+    }
 }
 
 const config = yaml.load(fs.readFileSync("config.yaml", "utf-8")) as Config
