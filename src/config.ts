@@ -22,6 +22,7 @@ interface Config {
         port: number
         serverPassword?: string
         insecureSkipVerify?: boolean
+        accessTokens?: string[]
     }
 
     incoming_to_channel: string

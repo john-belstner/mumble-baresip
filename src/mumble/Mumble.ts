@@ -16,6 +16,7 @@ export interface MumbleOptions {
     port?: number
     username?: string
     serverPassword?: string
+    accessTokens?: string[]
     channel?: string
     insecureSkipVerify?: boolean
 }
@@ -40,14 +41,22 @@ export class Mumble extends EventEmitter {
         this.logger.info("starting mumble")
         this.applicationName = "mumble"+(i++)
 
-        this.process = spawn(config.mumble_client_binary, [
-                "-server", mumbleConfig.host+":"+(mumbleConfig.port || 64738),
-                "-username", mumbleConfig.username || "",
-                "-password", mumbleConfig.serverPassword || "",
-                "-channel", mumbleConfig.channel || "",
-                "-pipewire-name", this.applicationName,
-                (mumbleConfig.insecureSkipVerify ? "-insecure" : "")
-            ],
+        const args = [
+            "-server", mumbleConfig.host+":"+(mumbleConfig.port || 64738),
+            "-username", mumbleConfig.username || "",
+            "-password", mumbleConfig.serverPassword || "",
+            "-channel", mumbleConfig.channel || "",
+            "-pipewire-name", this.applicationName,
+        ]
+
+        if(mumbleConfig.insecureSkipVerify) {
+            args.push("-insecure")
+        }
+        if(mumbleConfig.accessTokens) {
+            args.push("-access-tokens", mumbleConfig.accessTokens.join(","))
+        }
+        this.logger.debug(`${config.mumble_client_binary} ${args.join(" ")}`)
+        this.process = spawn(config.mumble_client_binary, args,
             {
                 env: {
                     XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR,

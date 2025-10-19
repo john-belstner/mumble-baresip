@@ -13,6 +13,9 @@ mumble:
     # ignore self-signed certificate errors
     insecureSkipVerify: true
 
+    accessTokens:
+      - sehr_geheim
+
 # channel incoming calls are bridged to
 incoming_to_channel: "TestChannel"
 

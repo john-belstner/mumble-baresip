@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"strings"
@@ -17,12 +18,20 @@ import (
 )
 
 func main() {
+	accessTokens := flag.String("access-tokens", "", "comma seperated list of access tokens")
+
 	gumbleutil.Main(gumbleutil.AutoBitrate, gumbleutil.Listener{
 		Connect: func(e *gumble.ConnectEvent) {
 			e.Client.Self.SetSelfMuted(true)
 			e.Client.Self.SetSelfDeafened(true)
 			e.Client.Self.SetMuted(true)
 			e.Client.Self.SetDeafened(true)
+
+			// sending access tokens
+			if len(*accessTokens) > 1 {
+				var tokens gumble.AccessTokens = strings.Split(*accessTokens, ",")
+				e.Client.Send(tokens)
+			}
 
 			go func() {
 				time.Sleep(1 * time.Second)

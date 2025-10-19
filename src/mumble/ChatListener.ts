@@ -32,6 +32,10 @@ export class MumbleChatListener extends EventEmitter {
         if(mumbleConfig.insecureSkipVerify) {
             args.push("-insecure")
         }
+        if(mumbleConfig.accessTokens) {
+            args.push("-access-tokens", mumbleConfig.accessTokens.join(","))
+        }
+        this.logger.debug(`${config.mumble_chat_listener_binary} ${args.join(" ")}`)
         this.process = spawn(config.mumble_chat_listener_binary, args)
         const rl = readline.createInterface({
             input: this.process.stdout!
