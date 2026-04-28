@@ -1,39 +1,50 @@
 log_level: debug
-country_calling_code: "+49"
-
-ringtone: /usr/share/baresip/ring.wav
 
 mumble:
-    host: "example.com"
+    host: "mumble.example.com"
     port: 64738
 
-    # if set
-    # serverPassword: "test"
-
-    # ignore self-signed certificate errors
+    # serverPassword: "..."
     insecureSkipVerify: true
-
     accessTokens:
       - sehr_geheim
 
-# channel incoming calls are bridged to
-incoming_to_channel: "TestChannel"
-
-# we will listen to all these server for incoming calls
-incoming_sip_server:
-  - hostname: sipgate.de
+# The bridge's own SIP user agent. No registrar — the bridge sends
+# INVITEs directly to the SIP URIs listed under `bridges` below.
+sip_account:
+    hostname: device.local
     port: 5060
-    username: 1234567
-    password: test
+    username: bridge
+    password: ""        # only used if the device challenges with 401/407
 
-# this server is used for calling numbers
-outgoing_sip_server:
-  hostname: sipgate.de
-  port: 5060
-  username: 1234567
-  password: test
+# One permanent bridge per (Mumble channel, SIP URI) pair.
+# Each entry runs as: a Mumble client joined to `channel`, and a
+# SIP call placed to `sip_uri` from the bridge's UA above. Audio
+# is full-duplex over the SIP RTP session.
+#
+# `username` is the Mumble display name for that bridge. It must be
+# unique on the Mumble server. If omitted, the channel name is used.
+#
+# The remote SIP endpoint must be configured to auto-answer.
+bridges:
+    - channel: "Alpha"
+      sip_uri: "sip:VG1@device.local"
+      username: "VG1-bridge"
+    - channel: "Bravo"
+      sip_uri: "sip:VG2@device.local"
+      username: "VG2-bridge"
+    - channel: "Charlie"
+      sip_uri: "sip:VG3@device.local"
+      username: "VG3-bridge"
+
+# Reconnect backoff used when a bridge's Mumble or SIP leg drops.
+# Doubles each failure up to max_delay_ms; resets on every successful
+# (re)establishment.
+reconnect:
+    initial_delay_ms: 1000
+    max_delay_ms: 30000
 
 metrics:
-  enabled: no
-  port: 5000
-  host: "127.0.0.1"
+    enabled: no
+    port: 5000
+    host: "127.0.0.1"

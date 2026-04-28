@@ -28,18 +28,19 @@ const baseOptions: BaresipOptions = {
     audio_jitter_buffer_type:	"fixed",		// off, fixed, adaptive
     audio_jitter_buffer_delay:	"5-10",		// (min. frames)-(max. packets)
     rtp_stats:		false,
-    opus_bitrate:		28000, // 6000-510000
     vumeter_stderr:		false,
     gtk_use_window:	false,
     module_path:		"/usr/lib/baresip/modules",
     statmode_default: false,
     ring_aufile: 'none',
 }
+// codec module load order = SDP offer order. Opus is intentionally omitted
+// for compatibility with embedded clients (e.g. baresip 4.3) that may not
+// have it built in. G.711 (PCMU/PCMA) and G.722 cover that case.
 const modules = [
     'stdio.so',
     'g711.so',
     'g722.so',
-    'opus.so',
     'auconv.so',
     'auresamp.so',
     'pipewire.so',
